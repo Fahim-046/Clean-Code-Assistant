@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Copy, Check, Folder, FileText, ChevronDown, ChevronRight } from 'lucide-react'
@@ -8,28 +8,26 @@ import { Copy, Check, Folder, FileText, ChevronDown, ChevronRight } from 'lucide
 interface TreeNode {
   name: string
   children?: TreeNode[]
-  level: number
 }
 
 const parseJsonArchitecture = (jsonString: string): TreeNode[] => {
   try {
     const data = JSON.parse(jsonString);
-    const buildTree = (obj: any, level = 0): TreeNode[] => {
+    const buildTree = (obj: any): TreeNode[] => {
       return Object.entries(obj).map(([key, value]) => {
         if (typeof value === 'string') {
           // It's a file with a description
           const fileName = `${key}: ${value}`;
-          return { name: fileName, level };
+          return { name: fileName };
         }
         if (typeof value === 'object' && value !== null) {
           // It's a directory
           return {
             name: key,
-            level: level,
-            children: buildTree(value, level + 1),
+            children: buildTree(value),
           };
         }
-        return { name: key, level }; // Fallback for simple key
+        return { name: key }; // Fallback for simple key
       });
     };
     return buildTree(data);
@@ -45,39 +43,39 @@ const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
   if (lines.length === 0) return [];
 
   const rootNodes: TreeNode[] = [];
-  const nodeStack: TreeNode[] = [];
+  const nodeStack: (TreeNode & { indent: number })[] = [];
 
   const getIndentation = (line: string) => line.search(/\S|$/);
 
   lines.forEach(line => {
-    const indentation = getIndentation(line);
+    const indent = getIndentation(line);
     const name = line.trim().replace(/^[│├└─]*/, '').trim();
     if (!name) return;
 
-    const node: TreeNode = { name, children: [], level: 0 }; // level will be determined by stack depth
+    const node: TreeNode & { indent: number } = { name, children: [], indent };
 
-    while (nodeStack.length > 0 && getIndentation(lines[nodeStack[nodeStack.length - 1].level]) >= indentation) {
+    while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indent >= indent) {
       nodeStack.pop();
     }
     
     const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1] : null;
 
     if (parent) {
-      parent.children!.push(node);
+      if (!parent.children) {
+        parent.children = [];
+      }
+      parent.children.push(node);
     } else {
       rootNodes.push(node);
     }
     
-    node.level = lines.indexOf(line); // Use line index as a unique ID for the level
     nodeStack.push(node);
   });
   
-  // Clean up empty children arrays from files
     const cleanTree = (nodes: TreeNode[]) => {
         nodes.forEach(node => {
             if (node.children) {
                 if (node.children.length === 0) {
-                    // Check if it's likely a file or an empty folder
                     if (node.name.includes('.') || !node.name.endsWith('/')) {
                         delete node.children;
                     }
@@ -116,7 +114,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
   }
 
   // Open all nodes by default
-  React.useEffect(() => {
+  useEffect(() => {
     const defaultOpenState: Record<string, boolean> = {};
     const setOpen = (nodes: TreeNode[]) => {
       nodes.forEach(node => {

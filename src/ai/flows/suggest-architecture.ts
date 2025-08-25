@@ -36,7 +36,18 @@ const prompt = ai.definePrompt({
 Project Name: {{{projectName}}}
 Framework: {{{framework}}}
 
-Suggest a clean architecture folder structure for this project.`,
+Suggest a clean architecture folder structure for this project.
+
+If the framework is Android (Compose), provide a detailed structure based on modern Android app architecture best practices. It should include:
+- A 'data' layer with 'local' (for Room database), 'remote' (for Retrofit/Ktor), and 'repository' implementations.
+- A 'domain' layer with 'use_cases' and 'model' (for data classes).
+- A 'ui' layer with 'screens' (for composable screens), 'viewmodel', and 'components' (for reusable UI elements).
+- A 'di' package for dependency injection (e.g., Dagger/Hilt).
+- A 'navigation' package for managing navigation logic.
+- A 'utils' package for utility classes.
+- The root package should be structured like 'com.example.{{{projectName}}}'.
+- Ensure you list out common files within these directories, like 'AppDatabase.kt', 'ApiService.kt', 'UserRepositoryImpl.kt', 'GetUserUseCase.kt', 'User.kt', 'HomeScreen.kt', 'UserViewModel.kt', 'AppModule.kt', etc.
+`,
 });
 
 const suggestArchitectureFlow = ai.defineFlow(

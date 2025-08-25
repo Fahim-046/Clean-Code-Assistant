@@ -47,6 +47,15 @@ If the framework is Android (Compose), provide a detailed structure based on mod
 - A 'utils' package for utility classes.
 - The root package should be structured like 'com.example.{{{projectName}}}'.
 - Ensure you list out common files within these directories, like 'AppDatabase.kt', 'ApiService.kt', 'UserRepositoryImpl.kt', 'GetUserUseCase.kt', 'User.kt', 'HomeScreen.kt', 'UserViewModel.kt', 'AppModule.kt', etc.
+
+If the framework is Flutter, provide a detailed structure based on clean architecture principles. It should include:
+- A 'lib' folder containing all the Dart code.
+- Inside 'lib', a 'main.dart' as the entry point.
+- A 'core' folder for shared components like 'app_theme.dart', 'di.dart' (dependency injection), and 'router.dart'.
+- A 'data' layer with 'datasources' (local and remote), 'models' (for data transfer objects), and 'repositories' (implementations).
+- A 'domain' layer with 'entities', 'repositories' (abstract contracts), and 'usecases'.
+- A 'presentation' layer (or 'features') organized by feature (e.g., 'auth', 'home'). Each feature should contain 'bloc' (or 'provider'/'riverpod'), 'pages'/'screens', and 'widgets'.
+- Example files: 'user_model.dart', 'api_service.dart', 'user_repository.dart', 'user_repository_impl.dart', 'get_user_usecase.dart', 'user.dart', 'home_screen.dart', 'auth_bloc.dart'.
 `,
 });
 

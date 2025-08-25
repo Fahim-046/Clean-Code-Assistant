@@ -1,3 +1,4 @@
+
 'use client'
 
 import React, { useState, useEffect } from 'react'
@@ -41,45 +42,49 @@ const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
   const lines = architecture.trim().split('\n');
   if (lines.length === 0) return [];
 
-  const rootNodes: TreeNode[] = [];
-  const nodeStack: { node: TreeNode; indent: number }[] = [];
-
-  const getIndent = (line: string): number => {
-    const match = line.match(/^[│\s]*/);
-    return match ? match[0].length : 0;
+  const getIndentLevel = (line: string): number => {
+    // A more reliable way to determine indent level from tree prefixes
+    const prefixMatch = line.match(/^[│├└\s─]*/);
+    if (!prefixMatch) return 0;
+    const prefix = prefixMatch[0];
+    // Count the number of vertical bars or segment connectors which indicates depth.
+    // Each '├──' or '└──' is preceded by '│   ' for each level of depth.
+    return (prefix.split('├──').length - 1) + (prefix.split('└──').length - 1) + (prefix.split('│').length - 1);
   };
-
-  // Handle the first line separately as it might be the root directory
-  const firstLine = lines.shift();
-  if (!firstLine) return [];
   
-  const rootNode: TreeNode = { name: firstLine.trim().replace(/\/$/, '') };
-  rootNodes.push(rootNode);
-  nodeStack.push({ node: rootNode, indent: -1 });
+  const getCleanName = (line: string): string => {
+    return line.replace(/^[│├└\s─]*/, '').trim();
+  }
+
+  const firstLine = lines.shift()?.trim();
+  if (!firstLine) return [];
+
+  const rootNode: TreeNode = { name: firstLine };
+  const stack: { node: TreeNode; level: number }[] = [{ node: rootNode, level: -1 }];
 
   lines.forEach(line => {
-    if (line.trim() === '') return;
+    if (!line.trim()) return;
 
-    const indent = getIndent(line);
-    const name = line.trim().replace(/^[│├└─]*/, '').trim();
-    if (!name) return;
+    const level = getIndentLevel(line);
+    const name = getCleanName(line);
+    const node: TreeNode = { name };
 
-    const newNode: TreeNode = { name };
+    while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+      stack.pop();
+    }
 
-    while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indent >= indent) {
-      nodeStack.pop();
+    const parent = stack[stack.length - 1].node;
+    if (parent) {
+        if (!parent.children) {
+            parent.children = [];
+        }
+        parent.children.push(node);
     }
     
-    const parent = nodeStack[nodeStack.length - 1].node;
-
-    if (!parent.children) {
-      parent.children = [];
-    }
-    parent.children.push(newNode);
-    nodeStack.push({ node: newNode, indent });
+    stack.push({ node, level });
   });
 
-  return rootNodes;
+  return [rootNode];
 };
 
 const parseArchitecture = (architecture: string): TreeNode[] => {

@@ -13,10 +13,14 @@ import { ArchitectureDisplay } from '@/components/architecture-display'
 import { Loader2, Sparkles, Terminal } from 'lucide-react'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const formSchema = z.object({
   projectName: z.string().min(3, {
     message: 'Project name must be at least 3 characters.',
+  }),
+  framework: z.string({
+    required_error: 'Please select a framework.',
   }),
 })
 
@@ -63,13 +67,14 @@ export function ProjectForm() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       projectName: '',
+      framework: 'nextjs',
     },
   })
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsLoading(true)
     setResult(null)
-    const res = await generateArchitecture(values.projectName)
+    const res = await generateArchitecture(values.projectName, values.framework)
     setResult(res)
     setIsLoading(false)
   }
@@ -87,6 +92,29 @@ export function ProjectForm() {
                 <FormControl>
                   <Input placeholder="e.g., 'SaaS Platform with AI'" {...field} className="h-12 text-base" />
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="framework"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Framework</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger className="h-12 text-base">
+                      <SelectValue placeholder="Select a framework" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="nextjs">Next.js</SelectItem>
+                    <SelectItem value="flutter">Flutter</SelectItem>
+                    <SelectItem value="android-compose">Android (Compose)</SelectItem>
+                    <SelectItem value="ios-swiftui">iOS (SwiftUI)</SelectItem>
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}

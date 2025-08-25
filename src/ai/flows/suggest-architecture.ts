@@ -2,9 +2,9 @@
 'use server';
 /**
  * @fileOverview This file defines a Genkit flow that suggests appropriate clean architecture folder structures
- *  based on the project name provided as input.
+ *  based on the project name and framework provided as input.
  *
- * - suggestArchitecture - A function that takes a project name and returns a suggested architecture.
+ * - suggestArchitecture - A function that takes a project name and framework and returns a suggested architecture.
  * - SuggestArchitectureInput - The input type for the suggestArchitecture function.
  * - SuggestArchitectureOutput - The return type for the suggestArchitecture function.
  */
@@ -14,6 +14,7 @@ import {z} from 'genkit';
 
 const SuggestArchitectureInputSchema = z.object({
   projectName: z.string().describe('The name of the project.'),
+  framework: z.string().describe('The framework the project will use.'),
 });
 export type SuggestArchitectureInput = z.infer<typeof SuggestArchitectureInputSchema>;
 
@@ -30,9 +31,10 @@ const prompt = ai.definePrompt({
   name: 'suggestArchitecturePrompt',
   input: {schema: SuggestArchitectureInputSchema},
   output: {schema: SuggestArchitectureOutputSchema},
-  prompt: `You are an expert software architect. Given a project name, you will suggest an appropriate clean architecture folder structure.
+  prompt: `You are an expert software architect. Given a project name and its framework, you will suggest an appropriate clean architecture folder structure.
 
 Project Name: {{{projectName}}}
+Framework: {{{framework}}}
 
 Suggest a clean architecture folder structure for this project.`,
 });

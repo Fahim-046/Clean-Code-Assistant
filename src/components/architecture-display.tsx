@@ -3,97 +3,169 @@
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Copy, Check, Folder, FileText } from 'lucide-react'
+import { Copy, Check, Folder, FileText, ChevronDown, ChevronRight } from 'lucide-react'
 
 interface TreeNode {
   name: string
   children?: TreeNode[]
+  level: number
 }
 
-const parseArchitecture = (architecture: string): TreeNode[] => {
-  const lines = architecture.split('\n').filter(line => line.trim() !== '')
-  if (!lines.length) {
-    return []
+const parseJsonArchitecture = (jsonString: string): TreeNode[] => {
+  try {
+    const data = JSON.parse(jsonString);
+    const buildTree = (obj: any, level = 0): TreeNode[] => {
+      return Object.entries(obj).map(([key, value]) => {
+        if (typeof value === 'string') {
+          // It's a file with a description
+          const fileName = `${key}: ${value}`;
+          return { name: fileName, level };
+        }
+        if (typeof value === 'object' && value !== null) {
+          // It's a directory
+          return {
+            name: key,
+            level: level,
+            children: buildTree(value, level + 1),
+          };
+        }
+        return { name: key, level }; // Fallback for simple key
+      });
+    };
+    return buildTree(data);
+  } catch (error) {
+    console.error("Failed to parse JSON architecture:", error);
+    return []; // Return empty if JSON is invalid
   }
+};
 
-  const getIndentation = (line: string): number => {
-    // Matches the whitespace and tree characters at the beginning of the line.
-    const match = line.match(/^[│├└─\s]*/)
-    // A more reliable way to measure depth is by character count of the prefix.
-    // Different prefixes might have different visual lengths but character count is more consistent.
-    // We can normalize by replacing box-drawing characters with a placeholder to count them.
-    return match ? match[0].length : 0
-  }
 
-  const rootNodes: TreeNode[] = []
-  const nodeStack: { node: TreeNode; indentation: number }[] = []
+const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
+  const lines = architecture.split('\n').filter(line => line.trim() !== '');
+  if (lines.length === 0) return [];
+
+  const rootNodes: TreeNode[] = [];
+  const nodeStack: TreeNode[] = [];
+
+  const getIndentation = (line: string) => line.search(/\S|$/);
 
   lines.forEach(line => {
-    const indentation = getIndentation(line)
-    const name = line.replace(/^[│├└─\s]*/, '').trim()
-    const node: TreeNode = { name, children: [] }
+    const indentation = getIndentation(line);
+    const name = line.trim().replace(/^[│├└─]*/, '').trim();
+    if (!name) return;
 
-    if (name === '') return;
+    const node: TreeNode = { name, children: [], level: 0 }; // level will be determined by stack depth
 
-    // Pop from stack until we find the parent of the current node.
-    while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indentation >= indentation) {
-      nodeStack.pop()
-    }
-
-    const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1].node : null
-
-    if (parent) {
-      parent.children?.push(node)
-    } else {
-      // If no parent on the stack, it's a root node.
-      rootNodes.push(node)
+    while (nodeStack.length > 0 && getIndentation(lines[nodeStack[nodeStack.length - 1].level]) >= indentation) {
+      nodeStack.pop();
     }
     
-    nodeStack.push({ node, indentation })
-  })
+    const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1] : null;
 
-  // Clean up empty children arrays
-  const cleanTree = (nodes: TreeNode[]) => {
-    nodes.forEach(node => {
-      if (node.children && node.children.length > 0) {
-        cleanTree(node.children)
-      } else if (node.children?.length === 0) {
-        // If a folder has no children, it's just a folder, not a parent.
-        // so we don't need the children array.
-        if (node.name.endsWith('/')) {
-            delete node.children
-        } else if (!node.name.includes('.')) { // Heuristic for folders without trailing slash
-            delete node.children
-        } else {
-            delete node.children
-        }
-      }
-    })
+    if (parent) {
+      parent.children!.push(node);
+    } else {
+      rootNodes.push(node);
+    }
+    
+    node.level = lines.indexOf(line); // Use line index as a unique ID for the level
+    nodeStack.push(node);
+  });
+  
+  // Clean up empty children arrays from files
+    const cleanTree = (nodes: TreeNode[]) => {
+        nodes.forEach(node => {
+            if (node.children) {
+                if (node.children.length === 0) {
+                    // Check if it's likely a file or an empty folder
+                    if (node.name.includes('.') || !node.name.endsWith('/')) {
+                        delete node.children;
+                    }
+                } else {
+                    cleanTree(node.children);
+                }
+            }
+        });
+    };
+
+    cleanTree(rootNodes);
+    return rootNodes;
+};
+
+const parseArchitecture = (architecture: string): TreeNode[] => {
+  const trimmedArch = architecture.trim();
+  if (trimmedArch.startsWith('{') && trimmedArch.endsWith('}')) {
+    try {
+      // Attempt to parse as JSON, if it works, use the JSON parser
+      JSON.parse(trimmedArch);
+      return parseJsonArchitecture(trimmedArch);
+    } catch (e) {
+      // Not valid JSON, fall back to plain text
+      return parsePlainTextArchitecture(architecture);
+    }
   }
-  
-  cleanTree(rootNodes);
-  
-  return rootNodes
-}
-
+  return parsePlainTextArchitecture(architecture);
+};
 
 // Recursive component to render the tree
 const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
-  return (
-    <div className="space-y-2">
-      {nodes.map((node, index) => (
-        <div key={index}>
-          <div className="flex items-center gap-2">
-            {node.children ? (
-              <Folder className="h-4 w-4 text-blue-500" />
-            ) : (
-              <FileText className="h-4 w-4 text-muted-foreground" />
-            )}
-            <span className="font-mono text-sm">{node.name}</span>
-          </div>
-          {node.children && <div className="pl-6 border-l border-dashed border-border ml-2"><Tree nodes={node.children} /></div>}
+  const [openNodes, setOpenNodes] = useState<Record<string, boolean>>({});
+
+  const toggleNode = (name: string) => {
+    setOpenNodes(prev => ({...prev, [name]: !prev[name]}));
+  }
+
+  // Open all nodes by default
+  React.useEffect(() => {
+    const defaultOpenState: Record<string, boolean> = {};
+    const setOpen = (nodes: TreeNode[]) => {
+      nodes.forEach(node => {
+        if (node.children && node.children.length > 0) {
+          defaultOpenState[node.name] = true;
+          setOpen(node.children);
+        }
+      });
+    };
+    setOpen(nodes);
+    setOpenNodes(defaultOpenState);
+  }, [nodes]);
+
+
+  const renderNode = (node: TreeNode, index: number) => {
+    const isFolder = node.children && node.children.length > 0;
+    const isOpen = openNodes[node.name];
+
+    return (
+      <div key={`${node.name}-${index}`}>
+        <div 
+          className="flex items-center gap-2 cursor-pointer py-1 hover:bg-muted/50 rounded-md" 
+          onClick={() => isFolder && toggleNode(node.name)}
+        >
+          {isFolder ? (
+            isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <div className="w-4"></div> // Placeholder for alignment
+          )}
+
+          {isFolder ? (
+            <Folder className="h-4 w-4 text-blue-500" />
+          ) : (
+            <FileText className="h-4 w-4 text-muted-foreground" />
+          )}
+          <span className="font-mono text-sm">{node.name}</span>
         </div>
-      ))}
+        {isFolder && isOpen && (
+          <div className="pl-6 border-l border-dashed border-border ml-4">
+            {node.children!.map(renderNode)}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-1">
+      {nodes.map(renderNode)}
     </div>
   )
 }
@@ -123,7 +195,7 @@ export function ArchitectureDisplay({ architecture }: { architecture: string }) 
       </CardHeader>
       <CardContent>
         <div className="rounded-md bg-background p-4 text-sm overflow-x-auto">
-          <Tree nodes={tree} />
+          {tree.length > 0 ? <Tree nodes={tree} /> : <p className="text-muted-foreground">Could not parse the generated structure.</p>}
         </div>
       </CardContent>
     </Card>

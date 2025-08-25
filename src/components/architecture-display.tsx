@@ -16,24 +16,21 @@ const parseJsonArchitecture = (jsonString: string): TreeNode[] => {
     const buildTree = (obj: any): TreeNode[] => {
       return Object.entries(obj).map(([key, value]) => {
         if (typeof value === 'string') {
-          // It's a file with a description
-          const fileName = `${key}: ${value}`;
-          return { name: fileName };
+          return { name: `${key}: ${value}` };
         }
         if (typeof value === 'object' && value !== null) {
-          // It's a directory
           return {
             name: key,
             children: buildTree(value),
           };
         }
-        return { name: key }; // Fallback for simple key
+        return { name: key };
       });
     };
     return buildTree(data);
   } catch (error) {
     console.error("Failed to parse JSON architecture:", error);
-    return []; // Return empty if JSON is invalid
+    return [];
   }
 };
 
@@ -57,7 +54,7 @@ const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
     while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indent >= indent) {
       nodeStack.pop();
     }
-    
+
     const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1] : null;
 
     if (parent) {
@@ -76,9 +73,7 @@ const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
         nodes.forEach(node => {
             if (node.children) {
                 if (node.children.length === 0) {
-                    if (node.name.includes('.') || !node.name.endsWith('/')) {
-                        delete node.children;
-                    }
+                    delete node.children;
                 } else {
                     cleanTree(node.children);
                 }
@@ -94,11 +89,9 @@ const parseArchitecture = (architecture: string): TreeNode[] => {
   const trimmedArch = architecture.trim();
   if (trimmedArch.startsWith('{') && trimmedArch.endsWith('}')) {
     try {
-      // Attempt to parse as JSON, if it works, use the JSON parser
       JSON.parse(trimmedArch);
       return parseJsonArchitecture(trimmedArch);
     } catch (e) {
-      // Not valid JSON, fall back to plain text
       return parsePlainTextArchitecture(architecture);
     }
   }
@@ -109,35 +102,37 @@ const parseArchitecture = (architecture: string): TreeNode[] => {
 const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
   const [openNodes, setOpenNodes] = useState<Record<string, boolean>>({});
 
-  const toggleNode = (name: string) => {
-    setOpenNodes(prev => ({...prev, [name]: !prev[name]}));
+  const toggleNode = (name: string, path: string) => {
+    setOpenNodes(prev => ({...prev, [path]: !prev[path]}));
   }
 
   // Open all nodes by default
   useEffect(() => {
     const defaultOpenState: Record<string, boolean> = {};
-    const setOpen = (nodes: TreeNode[]) => {
-      nodes.forEach(node => {
+    const setOpen = (nodes: TreeNode[], path: string) => {
+      nodes.forEach((node, index) => {
+        const currentPath = `${path}/${node.name}-${index}`;
         if (node.children && node.children.length > 0) {
-          defaultOpenState[node.name] = true;
-          setOpen(node.children);
+          defaultOpenState[currentPath] = true;
+          setOpen(node.children, currentPath);
         }
       });
     };
-    setOpen(nodes);
+    setOpen(nodes, 'root');
     setOpenNodes(defaultOpenState);
   }, [nodes]);
 
 
-  const renderNode = (node: TreeNode, index: number) => {
+  const renderNode = (node: TreeNode, index: number, path: string) => {
     const isFolder = node.children && node.children.length > 0;
-    const isOpen = openNodes[node.name];
+    const currentPath = `${path}/${node.name}-${index}`;
+    const isOpen = openNodes[currentPath];
 
     return (
-      <div key={`${node.name}-${index}`}>
+      <div key={currentPath}>
         <div 
           className="flex items-center gap-2 cursor-pointer py-1 hover:bg-muted/50 rounded-md" 
-          onClick={() => isFolder && toggleNode(node.name)}
+          onClick={() => isFolder && toggleNode(node.name, currentPath)}
         >
           {isFolder ? (
             isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -154,7 +149,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
         </div>
         {isFolder && isOpen && (
           <div className="pl-6 border-l border-dashed border-border ml-4">
-            {node.children!.map(renderNode)}
+            {node.children!.map((child, childIndex) => renderNode(child, childIndex, currentPath))}
           </div>
         )}
       </div>
@@ -163,7 +158,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
 
   return (
     <div className="space-y-1">
-      {nodes.map(renderNode)}
+      {nodes.map((node, index) => renderNode(node, index, 'root'))}
     </div>
   )
 }

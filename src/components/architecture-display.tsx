@@ -11,48 +11,70 @@ interface TreeNode {
 }
 
 const parseArchitecture = (architecture: string): TreeNode[] => {
-  const lines = architecture.split('\n').filter(line => line.trim() !== '');
-  if (lines.length === 0) return [];
-
-  const root: TreeNode[] = [];
-  const pathStack: { node: TreeNode; depth: number }[] = [];
-
-  // The first line is always a root.
-  const firstLine = lines[0].trim();
-  const rootNode: TreeNode = { name: firstLine, children: [] };
-  root.push(rootNode);
-  pathStack.push({ node: rootNode, depth: 0 });
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    const depthMatch = line.match(/^\s*[├│└─\s]*/);
-    const prefix = depthMatch ? depthMatch[0] : '';
-    
-    // Calculate depth based on the visual structure of the tree string
-    const depth = (prefix.replace(/[├└]/g, '│').split('│').length - 1);
-    
-    const name = line.replace(/^\s*[├│└─\s]*/, '').trim();
-    const node: TreeNode = { name };
-
-    while (pathStack.length > 0 && pathStack[pathStack.length - 1].depth >= depth) {
-      pathStack.pop();
-    }
-
-    const parent = pathStack.length > 0 ? pathStack[pathStack.length - 1].node : rootNode;
-    
-    if (parent) {
-       if (!parent.children) {
-         parent.children = [];
-       }
-       parent.children.push(node);
-    } 
-
-    pathStack.push({ node, depth });
+  const lines = architecture.split('\n').filter(line => line.trim() !== '')
+  if (!lines.length) {
+    return []
   }
 
-  return root;
-};
+  const getIndentation = (line: string): number => {
+    // Matches the whitespace and tree characters at the beginning of the line.
+    const match = line.match(/^[│├└─\s]*/)
+    // A more reliable way to measure depth is by character count of the prefix.
+    // Different prefixes might have different visual lengths but character count is more consistent.
+    // We can normalize by replacing box-drawing characters with a placeholder to count them.
+    return match ? match[0].length : 0
+  }
 
+  const rootNodes: TreeNode[] = []
+  const nodeStack: { node: TreeNode; indentation: number }[] = []
+
+  lines.forEach(line => {
+    const indentation = getIndentation(line)
+    const name = line.replace(/^[│├└─\s]*/, '').trim()
+    const node: TreeNode = { name, children: [] }
+
+    if (name === '') return;
+
+    // Pop from stack until we find the parent of the current node.
+    while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indentation >= indentation) {
+      nodeStack.pop()
+    }
+
+    const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1].node : null
+
+    if (parent) {
+      parent.children?.push(node)
+    } else {
+      // If no parent on the stack, it's a root node.
+      rootNodes.push(node)
+    }
+    
+    nodeStack.push({ node, indentation })
+  })
+
+  // Clean up empty children arrays
+  const cleanTree = (nodes: TreeNode[]) => {
+    nodes.forEach(node => {
+      if (node.children && node.children.length > 0) {
+        cleanTree(node.children)
+      } else if (node.children?.length === 0) {
+        // If a folder has no children, it's just a folder, not a parent.
+        // so we don't need the children array.
+        if (node.name.endsWith('/')) {
+            delete node.children
+        } else if (!node.name.includes('.')) { // Heuristic for folders without trailing slash
+            delete node.children
+        } else {
+            delete node.children
+        }
+      }
+    })
+  }
+  
+  cleanTree(rootNodes);
+  
+  return rootNodes
+}
 
 
 // Recursive component to render the tree
@@ -62,7 +84,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
       {nodes.map((node, index) => (
         <div key={index}>
           <div className="flex items-center gap-2">
-            {node.children || node.name.endsWith('/') ? (
+            {node.children ? (
               <Folder className="h-4 w-4 text-blue-500" />
             ) : (
               <FileText className="h-4 w-4 text-muted-foreground" />

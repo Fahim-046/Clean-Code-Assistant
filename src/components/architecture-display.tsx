@@ -16,7 +16,10 @@ const parseJsonArchitecture = (jsonString: string): TreeNode[] => {
     const buildTree = (obj: any): TreeNode[] => {
       return Object.entries(obj).map(([key, value]) => {
         if (typeof value === 'string') {
-          return { name: `${key}: ${value}` };
+          return { name: value ? `${key}: ${value}`: key };
+        }
+        if (Array.isArray(value)) {
+           return { name: key, children: value.map(item => ({name: item})) };
         }
         if (typeof value === 'object' && value !== null) {
           return {
@@ -34,64 +37,60 @@ const parseJsonArchitecture = (jsonString: string): TreeNode[] => {
   }
 };
 
-
 const parsePlainTextArchitecture = (architecture: string): TreeNode[] => {
-  const lines = architecture.split('\n').filter(line => line.trim() !== '');
+  const lines = architecture.trim().split('\n');
   if (lines.length === 0) return [];
 
   const rootNodes: TreeNode[] = [];
-  const nodeStack: (TreeNode & { indent: number })[] = [];
+  const nodeStack: { node: TreeNode; indent: number }[] = [];
 
-  const getIndentation = (line: string) => line.search(/\S|$/);
+  const getIndent = (line: string): number => {
+    const match = line.match(/^[│\s]*/);
+    return match ? match[0].length : 0;
+  };
+
+  // Handle the first line separately as it might be the root directory
+  const firstLine = lines.shift();
+  if (!firstLine) return [];
+  
+  const rootNode: TreeNode = { name: firstLine.trim().replace(/\/$/, '') };
+  rootNodes.push(rootNode);
+  nodeStack.push({ node: rootNode, indent: -1 });
 
   lines.forEach(line => {
-    const indent = getIndentation(line);
+    if (line.trim() === '') return;
+
+    const indent = getIndent(line);
     const name = line.trim().replace(/^[│├└─]*/, '').trim();
     if (!name) return;
 
-    const node: TreeNode & { indent: number } = { name, children: [], indent };
+    const newNode: TreeNode = { name };
 
     while (nodeStack.length > 0 && nodeStack[nodeStack.length - 1].indent >= indent) {
       nodeStack.pop();
     }
-
-    const parent = nodeStack.length > 0 ? nodeStack[nodeStack.length - 1] : null;
-
-    if (parent) {
-      if (!parent.children) {
-        parent.children = [];
-      }
-      parent.children.push(node);
-    } else {
-      rootNodes.push(node);
-    }
     
-    nodeStack.push(node);
-  });
-  
-    const cleanTree = (nodes: TreeNode[]) => {
-        nodes.forEach(node => {
-            if (node.children) {
-                if (node.children.length === 0) {
-                    delete node.children;
-                } else {
-                    cleanTree(node.children);
-                }
-            }
-        });
-    };
+    const parent = nodeStack[nodeStack.length - 1].node;
 
-    cleanTree(rootNodes);
-    return rootNodes;
+    if (!parent.children) {
+      parent.children = [];
+    }
+    parent.children.push(newNode);
+    nodeStack.push({ node: newNode, indent });
+  });
+
+  return rootNodes;
 };
 
 const parseArchitecture = (architecture: string): TreeNode[] => {
   const trimmedArch = architecture.trim();
   if (trimmedArch.startsWith('{') && trimmedArch.endsWith('}')) {
     try {
+      // It might be JSON, let's try parsing it.
       JSON.parse(trimmedArch);
       return parseJsonArchitecture(trimmedArch);
     } catch (e) {
+      // Fallback to plain text if JSON parsing fails
       return parsePlainTextArchitecture(architecture);
     }
   }
@@ -99,40 +98,40 @@ const parseArchitecture = (architecture: string): TreeNode[] => {
 };
 
 // Recursive component to render the tree
-const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
+const Tree = ({ nodes, path = 'root' }: { nodes: TreeNode[]; path?: string }) => {
   const [openNodes, setOpenNodes] = useState<Record<string, boolean>>({});
 
-  const toggleNode = (name: string, path: string) => {
-    setOpenNodes(prev => ({...prev, [path]: !prev[path]}));
+  const toggleNode = (nodePath: string) => {
+    setOpenNodes(prev => ({...prev, [nodePath]: !prev[nodePath]}));
   }
 
-  // Open all nodes by default
+  // Open all nodes by default when the component mounts or nodes change
   useEffect(() => {
     const defaultOpenState: Record<string, boolean> = {};
-    const setOpen = (nodes: TreeNode[], path: string) => {
+    const setOpenRecursively = (nodes: TreeNode[], currentPath: string) => {
       nodes.forEach((node, index) => {
-        const currentPath = `${path}/${node.name}-${index}`;
         if (node.children && node.children.length > 0) {
-          defaultOpenState[currentPath] = true;
-          setOpen(node.children, currentPath);
+          const nodePath = `${currentPath}-${node.name}-${index}`;
+          defaultOpenState[nodePath] = true;
+          setOpenRecursively(node.children, nodePath);
         }
       });
     };
-    setOpen(nodes, 'root');
+    setOpenRecursively(nodes, path);
     setOpenNodes(defaultOpenState);
-  }, [nodes]);
+  }, [nodes, path]);
 
 
-  const renderNode = (node: TreeNode, index: number, path: string) => {
+  const renderNode = (node: TreeNode, index: number, currentPath: string) => {
     const isFolder = node.children && node.children.length > 0;
-    const currentPath = `${path}/${node.name}-${index}`;
-    const isOpen = openNodes[currentPath];
+    const nodePath = `${currentPath}-${node.name}-${index}`;
+    const isOpen = openNodes[nodePath];
 
     return (
-      <div key={currentPath}>
+      <div key={nodePath}>
         <div 
           className="flex items-center gap-2 cursor-pointer py-1 hover:bg-muted/50 rounded-md" 
-          onClick={() => isFolder && toggleNode(node.name, currentPath)}
+          onClick={() => isFolder && toggleNode(nodePath)}
         >
           {isFolder ? (
             isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -149,7 +148,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
         </div>
         {isFolder && isOpen && (
           <div className="pl-6 border-l border-dashed border-border ml-4">
-            {node.children!.map((child, childIndex) => renderNode(child, childIndex, currentPath))}
+            <Tree nodes={node.children!} path={nodePath} />
           </div>
         )}
       </div>
@@ -158,7 +157,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
 
   return (
     <div className="space-y-1">
-      {nodes.map((node, index) => renderNode(node, index, 'root'))}
+      {nodes.map((node, index) => renderNode(node, index, path))}
     </div>
   )
 }

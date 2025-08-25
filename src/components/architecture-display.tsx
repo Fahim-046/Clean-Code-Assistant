@@ -10,40 +10,49 @@ interface TreeNode {
   children?: TreeNode[]
 }
 
-// Function to parse the text into a tree structure
 const parseArchitecture = (architecture: string): TreeNode[] => {
-  const lines = architecture.split('\n').filter(line => line.trim() !== '')
-  const root: TreeNode[] = []
-  const pathStack: (TreeNode | null)[] = [null] // Use null for root level
+  const lines = architecture.split('\n').filter(line => line.trim() !== '');
+  if (lines.length === 0) return [];
 
-  lines.forEach(line => {
-    const depthMatch = line.match(/^(\s*)/)
-    const depth = depthMatch ? depthMatch[1].replace(/│/g, ' ').replace(/[├└]/g, '─').replace(/[─]/g, ' ').length / 2 : 0
+  const root: TreeNode[] = [];
+  const pathStack: { node: TreeNode; depth: number }[] = [];
 
-    const name = line.replace(/^\s*[├│└─\s]*/, '').trim()
-    const node: TreeNode = { name }
+  // The first line is always a root.
+  const firstLine = lines[0].trim();
+  const rootNode: TreeNode = { name: firstLine, children: [] };
+  root.push(rootNode);
+  pathStack.push({ node: rootNode, depth: 0 });
 
-    while (depth < pathStack.length - 1) {
-      pathStack.pop()
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    const depthMatch = line.match(/^\s*[├│└─\s]*/);
+    const prefix = depthMatch ? depthMatch[0] : '';
+    
+    // Calculate depth based on the visual structure of the tree string
+    const depth = (prefix.replace(/[├└]/g, '│').split('│').length - 1);
+    
+    const name = line.replace(/^\s*[├│└─\s]*/, '').trim();
+    const node: TreeNode = { name };
+
+    while (pathStack.length > 0 && pathStack[pathStack.length - 1].depth >= depth) {
+      pathStack.pop();
     }
 
-    const parent = pathStack[pathStack.length - 1]
+    const parent = pathStack.length > 0 ? pathStack[pathStack.length - 1].node : rootNode;
+    
     if (parent) {
-      if (!parent.children) {
-        parent.children = []
-      }
-      parent.children.push(node)
-    } else {
-      root.push(node)
-    }
+       if (!parent.children) {
+         parent.children = [];
+       }
+       parent.children.push(node);
+    } 
 
-    if (name.endsWith('/')) {
-      pathStack.push(node)
-    }
-  })
+    pathStack.push({ node, depth });
+  }
 
-  return root
-}
+  return root;
+};
+
 
 
 // Recursive component to render the tree
@@ -53,7 +62,7 @@ const Tree = ({ nodes }: { nodes: TreeNode[] }) => {
       {nodes.map((node, index) => (
         <div key={index}>
           <div className="flex items-center gap-2">
-            {node.children ? (
+            {node.children || node.name.endsWith('/') ? (
               <Folder className="h-4 w-4 text-blue-500" />
             ) : (
               <FileText className="h-4 w-4 text-muted-foreground" />
